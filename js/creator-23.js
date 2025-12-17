@@ -1651,6 +1651,15 @@ async function autoElementalFrame(colors, mana_cost, type_line, power) {
 		}
 	}
 
+	// Add selected element frame if one is stored
+	var selectedElement = localStorage.getItem('elementalElement');
+	if (selectedElement) {
+		var elementFrame = findFrameByName(selectedElement);
+		if (elementFrame) {
+			frames.push(elementFrame);
+		}
+	}
+
 	// Determine base frame color - always add a base frame (default to Colorless)
 	var frameColorMap = {
 		'W': 'White Frame',
@@ -5157,7 +5166,138 @@ function setAutoFrame() {
 		localStorage.setItem('autoLoadFrameVersion', 'true');
 	}
 
+	// Show/hide elemental element select dropdown
+	var elementalSelect = document.querySelector('#elementalElementSelect');
+	if (elementalSelect) {
+		if (value === 'Elemental') {
+			elementalSelect.style.display = 'block';
+			populateElementalElementSelect(); // This will restore the saved value after populating
+		} else {
+			elementalSelect.style.display = 'none';
+			elementalSelect.value = '';
+			localStorage.removeItem('elementalElement');
+		}
+	}
+
 	autoFrame();
+}
+
+function populateElementalElementSelect() {
+	var select = document.querySelector('#elementalElementSelect');
+	if (!select) return;
+	
+	// Clear existing options except the first one
+	while (select.options.length > 1) {
+		select.remove(1);
+	}
+
+	// Get saved value to restore after populating
+	var savedElement = localStorage.getItem('elementalElement');
+
+	// Wait for Elemental frames to be loaded
+	var maxWait = 100;
+	var waitCount = 0;
+	var hasElementalFrames = false;
+	
+	function checkAndPopulate() {
+		if (availableFrames && availableFrames.length > 0) {
+			// Check if we have Elemental frames loaded
+			for (var i = 0; i < availableFrames.length; i++) {
+				if (availableFrames[i].src && availableFrames[i].src.includes('/img/frames/elemental/')) {
+					hasElementalFrames = true;
+					break;
+				}
+			}
+		}
+		
+		if (hasElementalFrames) {
+			// elementBounds values: x:69/2010, y:1374/2814, width:196/2010, height:195/2814
+			var elementBoundsX = 69/2010;
+			var elementBoundsY = 1374/2814;
+			var elementBoundsWidth = 196/2010;
+			var elementBoundsHeight = 195/2814;
+			
+			// Find all frames with bounds matching elementBounds
+			for (var i = 0; i < availableFrames.length; i++) {
+				var frame = availableFrames[i];
+				if (frame.bounds) {
+					// Compare bounds values (with small tolerance for floating point comparison)
+					var tolerance = 0.0001;
+					if (Math.abs(frame.bounds.x - elementBoundsX) < tolerance &&
+						Math.abs(frame.bounds.y - elementBoundsY) < tolerance &&
+						Math.abs(frame.bounds.width - elementBoundsWidth) < tolerance &&
+						Math.abs(frame.bounds.height - elementBoundsHeight) < tolerance) {
+						var option = document.createElement('option');
+						option.value = frame.name;
+						option.textContent = frame.name;
+						select.appendChild(option);
+					}
+				}
+			}
+			
+			// Restore saved value after populating options
+			if (savedElement) {
+				select.value = savedElement;
+			}
+		} else if (waitCount < maxWait) {
+			waitCount++;
+			setTimeout(checkAndPopulate, 10);
+		}
+	}
+	
+	checkAndPopulate();
+}
+
+async function setElementalElement() {
+	var frameName = document.querySelector('#elementalElementSelect').value;
+	
+	// Store selection in localStorage
+	if (frameName) {
+		localStorage.setItem('elementalElement', frameName);
+	} else {
+		localStorage.removeItem('elementalElement');
+		return;
+	}
+
+	// Wait for Elemental frames to be loaded
+	var maxWait = 100;
+	var waitCount = 0;
+	var hasElementalFrames = false;
+	while (!hasElementalFrames && waitCount < maxWait) {
+		if (availableFrames && availableFrames.length > 0) {
+			for (var i = 0; i < availableFrames.length; i++) {
+				if (availableFrames[i].src && availableFrames[i].src.includes('/img/frames/elemental/')) {
+					hasElementalFrames = true;
+					break;
+				}
+			}
+		}
+		if (!hasElementalFrames) {
+			await new Promise(resolve => setTimeout(resolve, 10));
+			waitCount++;
+		}
+	}
+
+	// Find the frame by name and add it directly
+	function findFrameByName(name) {
+		if (!availableFrames || availableFrames.length === 0) {
+			return null;
+		}
+		for (var i = 0; i < availableFrames.length; i++) {
+			if (availableFrames[i].name === name) {
+				var frame = JSON.parse(JSON.stringify(availableFrames[i]));
+				frame.masks = [];
+				return frame;
+			}
+		}
+		return null;
+	}
+
+	// Trigger auto frame update to rebuild with the selected element
+	// This will include the selected element frame automatically
+	if (document.querySelector('#autoFrame').value === 'Elemental') {
+		autoFrame();
+	}
 }
 function setAutofit() {
 	localStorage.setItem('autoFit', document.querySelector('#art-update-autofit').checked);
@@ -7036,7 +7176,16 @@ if (!localStorage.getItem('enableCollectorInfo')) {
 if (!localStorage.getItem('autoFrame')) {
 	localStorage.setItem('autoFrame', 'false');
 } else {
-	document.querySelector('#autoFrame').value = localStorage.getItem('autoFrame');
+	var autoFrameValue = localStorage.getItem('autoFrame');
+	document.querySelector('#autoFrame').value = autoFrameValue;
+	// Show and populate elemental element select if Elemental is selected
+	if (autoFrameValue === 'Elemental') {
+		var elementalSelect = document.querySelector('#elementalElementSelect');
+		if (elementalSelect) {
+			elementalSelect.style.display = 'block';
+			populateElementalElementSelect(); // This will restore the saved value after populating
+		}
+	}
 }
 if (!localStorage.getItem('autoframe-always-nyx')) {
 	localStorage.setItem('autoframe-always-nyx', 'false');
