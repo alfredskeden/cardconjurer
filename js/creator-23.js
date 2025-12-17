@@ -1575,8 +1575,152 @@ async function autoSeventhEditionFrame(colors, mana_cost, type_line, power) {
 	await card.frames.forEach(item => addFrame([], item));
 	card.frames.reverse();
 }
+// Helper function to create Margin Elemental Extension frame based on colors/properties
+function makeMarginElementalExtensionFrame(colors, type_line, properties, maskToRightHalf = false) {
+	var bounds = {x:-0.044, y:-1/35, width:2186/2010, height:2974/2814};
+	var ogBounds = {x:0, y:0, width:1, height:1};
+	
+	// Map frame letter to Extension frame file
+	var extensionMap = {
+		'W': {name: 'White Extension', src: '/img/frames/elemental/margin/w.png'},
+		'U': {name: 'Blue Extension', src: '/img/frames/elemental/margin/u.png'},
+		'B': {name: 'Black Extension', src: '/img/frames/elemental/margin/b.png'},
+		'R': {name: 'Red Extension', src: '/img/frames/elemental/margin/r.png'},
+		'G': {name: 'Green Extension', src: '/img/frames/elemental/margin/g.png'},
+		'M': {name: 'Multicolored Extension', src: '/img/frames/elemental/margin/m.png'},
+		'A': {name: 'Artifact Extension', src: '/img/frames/elemental/margin/a.png'},
+		'L': {name: 'Land Extension', src: '/img/frames/elemental/margin/l.png'},
+		'C': {name: 'Colorless Extension', src: '/img/frames/elemental/margin/c.png'}
+	};
+	
+	// Determine which Extension frame to use
+	var frameLetter = properties.frame || 'C';
+	
+	var extensionInfo = extensionMap[frameLetter] || extensionMap['C'];
+	
+	var frame = {
+		name: extensionInfo.name,
+		src: extensionInfo.src,
+		bounds: bounds,
+		ogBounds: ogBounds,
+		masks: []
+	};
+	
+	// Add Right Half mask if requested (for multicolored cards)
+	if (maskToRightHalf) {
+		frame.masks.push({
+			src: '/img/frames/maskRightHalf.png',
+			name: 'Right Half'
+		});
+	}
+	
+	return frame;
+}
+
+// Helper function to create Elemental frames programmatically
+function makeElementalFrameByLetter(letter, mask = false, maskToRightHalf = false) {
+	letter = letter.toUpperCase();
+	
+	var frameNames = {
+		'W': 'White',
+		'U': 'Blue',
+		'B': 'Black',
+		'R': 'Red',
+		'G': 'Green',
+		'M': 'Multicolored',
+		'A': 'Artifact',
+		'L': 'Land',
+		'C': 'Colorless'
+	};
+	
+	var frameName = frameNames[letter] || 'Colorless';
+	
+	// Power/Toughness frames
+	if (mask == 'PT') {
+		var ptBounds = {x:1526/2010, y:2475/2814, width:399/2010, height:226/2814};
+		return {
+			name: frameName + ' Power/Toughness',
+			src: '/img/frames/elemental/pt/' + letter.toLowerCase() + '.png',
+			bounds: ptBounds,
+			masks: [],
+			complementary: 'Power Toughness Frame Cover'
+		};
+	}
+	
+	// Base frames
+	var frame = {
+		name: frameName + ' Frame',
+		src: '/img/frames/elemental/' + letter.toLowerCase() + '.png',
+		masks: []
+	};
+	
+	if (maskToRightHalf) {
+		frame.masks.push({
+			src: '/img/frames/maskRightHalf.png',
+			name: 'Right Half'
+		});
+	}
+	
+	return frame;
+}
+
+// Helper function to create Power Toughness Frame Cover
+function makeElementalPowerToughnessFrameCover() {
+	return {
+		name: 'Power Toughness Frame Cover',
+		src: '/img/black.png',
+		bounds: {x:1858/2010, y:2529/2814, width:101/2010, height:116/2814},
+		masks: []
+	};
+}
+
+// Helper function to create Elemental Element frames
+function makeElementalElementFrame(elementName) {
+	var elementBounds = {x:69/2010, y:1374/2814, width:196/2010, height:195/2814};
+	
+	// Map element names to their file paths
+	var elementMap = {
+		'Water Element': 'water.png',
+		'Earth Element': 'earth.png',
+		'Fire Element': 'fire.png',
+		'Air Element': 'air.png',
+		'Spirit Element': 'spirit.png',
+		'Other Element': 'default.png',
+		'Artifact Element': 'artifact.png',
+		'Creature Element': 'creature.png',
+		'Enchantment Element': 'enchantment.png',
+		'Land Element': 'land.png',
+		'Instant Element': 'instant.png',
+		'Sorcery Element': 'sorcery.png',
+		'Multi-type Element': 'multitype.png',
+		'Future Sight Planeswalker Element': 'futurePlaneswalker.png',
+		'Battle Element': 'battle.png',
+		'White Element': 'white.png',
+		'Blue Element': 'blue.png',
+		'Black Element': 'black.png',
+		'Red Element': 'red.png',
+		'Green Element': 'green.png',
+		'Colorless Element': 'colorless.png',
+		'Planeswalker Element': 'planeswalker.png'
+	};
+	
+	var fileName = elementMap[elementName];
+	if (!fileName) {
+		// Default to Other Element if not found
+		fileName = 'default.png';
+		elementName = 'Other Element';
+	}
+	
+	return {
+		name: elementName,
+		src: '/img/frames/elemental/' + fileName,
+		bounds: elementBounds,
+		masks: []
+	};
+}
+
 async function autoElementalFrame(colors, mana_cost, type_line, power) {
-	var frames = card.frames.filter(frame => frame.name.includes('Extension'));
+	var frames = [];
 
 	//clear the draggable frames
 	card.frames = [];
@@ -1604,47 +1748,39 @@ async function autoElementalFrame(colors, mana_cost, type_line, power) {
 
 	var properties = cardFrameProperties(colors, mana_cost, type_line, power);
 
-	// Helper function to find frame by name
-	function findFrameByName(name) {
-		if (!availableFrames || availableFrames.length === 0) {
-			return null;
-		}
-		for (var i = 0; i < availableFrames.length; i++) {
-			if (availableFrames[i].name === name) {
-				var frame = JSON.parse(JSON.stringify(availableFrames[i]));
-				// Elemental frames don't have masks - always set to empty array initially
-				frame.masks = [];
-				return frame;
-			}
-		}
-		return null;
+	// Handle multicolored cards (2 colors) - add Extension frames
+	if (colors.length === 2) {
+		// Second color Extension frame with Right Half mask
+		var secondColorProperties = JSON.parse(JSON.stringify(properties));
+		secondColorProperties.frame = colors[1].toUpperCase();
+		var secondColorExtension = makeMarginElementalExtensionFrame([colors[1]], type_line, secondColorProperties, true);
+		frames.push(secondColorExtension);
+
+		// First color Extension frame as base
+		var firstColorProperties = JSON.parse(JSON.stringify(properties));
+		firstColorProperties.frame = colors[0].toUpperCase();
+		var firstColorExtension = makeMarginElementalExtensionFrame([colors[0]], type_line, firstColorProperties);
+		frames.push(firstColorExtension);
+	} else {
+		// Single color or other card types - add single Extension frame
+		var extensionFrame = makeMarginElementalExtensionFrame(colors, type_line, properties);
+		frames.push(extensionFrame);
 	}
 
 	// Add power/toughness frame last so it's on top of the layers
 	if (properties.pt) {
-		var ptColorMap = {
-			'W': 'White Power/Toughness',
-			'U': 'Blue Power/Toughness',
-			'B': 'Black Power/Toughness',
-			'R': 'Red Power/Toughness',
-			'G': 'Green Power/Toughness',
-			'M': 'Multicolored Power/Toughness',
-			'A': 'Artifact Power/Toughness',
-			'L': 'Land Power/Toughness',
-			'C': 'Colorless Power/Toughness'
-		};
 		// For multicolored cards, use Multicolored P/T
-		var ptFrameName;
+		var ptLetter;
 		if (colors.length === 2) {
-			ptFrameName = 'Multicolored Power/Toughness';
+			ptLetter = 'M';
 		} else {
-			ptFrameName = ptColorMap[properties.pt] || 'Colorless Power/Toughness';
+			ptLetter = properties.pt || 'C';
 		}
-		var ptFrame = findFrameByName(ptFrameName);
+		var ptFrame = makeElementalFrameByLetter(ptLetter, 'PT');
 		if (ptFrame) {
 			frames.push(ptFrame);
 			// Add Power Toughness Frame Cover right after P/T frame
-			var ptCoverFrame = findFrameByName('Power Toughness Frame Cover');
+			var ptCoverFrame = makeElementalPowerToughnessFrameCover();
 			if (ptCoverFrame) {
 				frames.push(ptCoverFrame);
 			}
@@ -1654,52 +1790,34 @@ async function autoElementalFrame(colors, mana_cost, type_line, power) {
 	// Add selected element frame if one is stored
 	var selectedElement = localStorage.getItem('elementalElement');
 	if (selectedElement) {
-		var elementFrame = findFrameByName(selectedElement);
+		var elementFrame = makeElementalElementFrame(selectedElement);
 		if (elementFrame) {
 			frames.push(elementFrame);
 		}
 	}
 
-	// Determine base frame color - always add a base frame (default to Colorless)
-	var frameColorMap = {
-		'W': 'White Frame',
-		'U': 'Blue Frame',
-		'B': 'Black Frame',
-		'R': 'Red Frame',
-		'G': 'Green Frame',
-		'M': 'Multicolored Frame',
-		'A': 'Artifact Frame',
-		'L': 'Land Frame',
-		'C': 'Colorless Frame'
-	};
-
 	// Handle multicolored cards (2 colors)
 	if (colors.length === 2) {
 		// Second color frame with Right Half mask
-		var secondColorFrameName = frameColorMap[colors[1].toUpperCase()] || 'Colorless Frame';
-		var secondColorFrame = findFrameByName(secondColorFrameName);
+		var secondColorLetter = colors[1].toUpperCase();
+		var secondColorFrame = makeElementalFrameByLetter(secondColorLetter, false, true);
 		if (secondColorFrame) {
-			// Add Right Half mask to second color frame
-			secondColorFrame.masks.push({
-				src: '/img/frames/maskRightHalf.png',
-				name: 'Right Half'
-			});
 			frames.push(secondColorFrame);
 		}
 
 		// First color is the base frame
-		var firstColorFrameName = frameColorMap[colors[0].toUpperCase()] || 'Colorless Frame';
-		var firstColorFrame = findFrameByName(firstColorFrameName);
+		var firstColorLetter = colors[0].toUpperCase();
+		var firstColorFrame = makeElementalFrameByLetter(firstColorLetter);
 		if (firstColorFrame) {
 			frames.push(firstColorFrame);
 		}
 	} else {
 		// Single color or other card types
-		var baseFrameName = frameColorMap[properties.frame] || 'Colorless Frame';
-		var baseFrame = findFrameByName(baseFrameName);
-		// If frame not found, default to Colorless Frame
+		var baseFrameLetter = properties.frame || 'C';
+		var baseFrame = makeElementalFrameByLetter(baseFrameLetter);
+		// If frame not created, default to Colorless Frame
 		if (!baseFrame) {
-			baseFrame = findFrameByName('Colorless Frame');
+			baseFrame = makeElementalFrameByLetter('C');
 		}
 		// Add base frame first (bottom layer)
 		if (baseFrame) {
@@ -1709,7 +1827,7 @@ async function autoElementalFrame(colors, mana_cost, type_line, power) {
 
 	// Ensure we always have at least a base frame (Colorless)
 	if (frames.length === 0) {
-		var defaultFrame = findFrameByName('Colorless Frame');
+		var defaultFrame = makeElementalFrameByLetter('C');
 		if (defaultFrame) frames.push(defaultFrame);
 	}
 
