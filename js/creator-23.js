@@ -830,6 +830,11 @@ function autoFrame() {
 		colors = [...new Set(card.text.mana.text.toUpperCase().split('').filter(char => ['W', 'U', 'B', 'R', 'G'].includes(char)))];
 	}
 
+	if (autoFramePack != frame) {
+		loadScript('/js/frames/pack' + frame + '.js');
+		autoFramePack = frame;
+	}
+
 	var group;
 	if (frame == 'M15Regular-1') {
 		autoM15Frame(colors, card.text.mana.text, card.text.type.text, card.text.pt.text);
@@ -880,11 +885,9 @@ function autoFrame() {
 		group = 'Showcase-5';
 		autoBorderlessUBFrame(colors, card.text.mana.text, card.text.type.text, card.text.pt.text);
 		frame = 'Borderless';
-	}
-
-	if (autoFramePack != frame) {
-		loadScript('/js/frames/pack' + frame + '.js');
-		autoFramePack = frame;
+	} else if (frame == 'Elemental') {
+		group = 'Showcase-5';
+		autoElementalFrame(colors, card.text.mana.text, card.text.type.text, card.text.pt.text);
 	}
 }
 async function autoUBFrame(colors, mana_cost, type_line, power) {
@@ -1566,6 +1569,140 @@ async function autoSeventhEditionFrame(colors, mana_cost, type_line, power) {
 	frames.push(makeSeventhEditionFrameByLetter(properties.frame, 'Frame', false));
 	frames.push(makeSeventhEditionFrameByLetter(properties.pinline, 'Textbox Pinline', false));
 	frames.push(makeSeventhEditionFrameByLetter(properties.frame, 'Border', false));
+
+	card.frames = frames;
+	card.frames.reverse();
+	await card.frames.forEach(item => addFrame([], item));
+	card.frames.reverse();
+}
+async function autoElementalFrame(colors, mana_cost, type_line, power) {
+	var frames = card.frames.filter(frame => frame.name.includes('Extension'));
+
+	//clear the draggable frames
+	card.frames = [];
+	document.querySelector('#frame-list').innerHTML = null;
+
+	// Wait for Elemental frames to be loaded (check if any frame has elemental path)
+	var maxWait = 100; // Maximum wait time in iterations (1 second total)
+	var waitCount = 0;
+	var hasElementalFrames = false;
+	while (!hasElementalFrames && waitCount < maxWait) {
+		if (availableFrames && availableFrames.length > 0) {
+			// Check if we have Elemental frames loaded
+			for (var i = 0; i < availableFrames.length; i++) {
+				if (availableFrames[i].src && availableFrames[i].src.includes('/img/frames/elemental/')) {
+					hasElementalFrames = true;
+					break;
+				}
+			}
+		}
+		if (!hasElementalFrames) {
+			await new Promise(resolve => setTimeout(resolve, 10));
+			waitCount++;
+		}
+	}
+
+	var properties = cardFrameProperties(colors, mana_cost, type_line, power);
+
+	// Helper function to find frame by name
+	function findFrameByName(name) {
+		if (!availableFrames || availableFrames.length === 0) {
+			return null;
+		}
+		for (var i = 0; i < availableFrames.length; i++) {
+			if (availableFrames[i].name === name) {
+				var frame = JSON.parse(JSON.stringify(availableFrames[i]));
+				// Elemental frames don't have masks - always set to empty array initially
+				frame.masks = [];
+				return frame;
+			}
+		}
+		return null;
+	}
+
+	// Add power/toughness frame last so it's on top of the layers
+	if (properties.pt) {
+		var ptColorMap = {
+			'W': 'White Power/Toughness',
+			'U': 'Blue Power/Toughness',
+			'B': 'Black Power/Toughness',
+			'R': 'Red Power/Toughness',
+			'G': 'Green Power/Toughness',
+			'M': 'Multicolored Power/Toughness',
+			'A': 'Artifact Power/Toughness',
+			'L': 'Land Power/Toughness',
+			'C': 'Colorless Power/Toughness'
+		};
+		// For multicolored cards, use Multicolored P/T
+		var ptFrameName;
+		if (colors.length === 2) {
+			ptFrameName = 'Multicolored Power/Toughness';
+		} else {
+			ptFrameName = ptColorMap[properties.pt] || 'Colorless Power/Toughness';
+		}
+		var ptFrame = findFrameByName(ptFrameName);
+		if (ptFrame) {
+			frames.push(ptFrame);
+			// Add Power Toughness Frame Cover right after P/T frame
+			var ptCoverFrame = findFrameByName('Power Toughness Frame Cover');
+			if (ptCoverFrame) {
+				frames.push(ptCoverFrame);
+			}
+		}
+	}
+
+	// Determine base frame color - always add a base frame (default to Colorless)
+	var frameColorMap = {
+		'W': 'White Frame',
+		'U': 'Blue Frame',
+		'B': 'Black Frame',
+		'R': 'Red Frame',
+		'G': 'Green Frame',
+		'M': 'Multicolored Frame',
+		'A': 'Artifact Frame',
+		'L': 'Land Frame',
+		'C': 'Colorless Frame'
+	};
+
+	// Handle multicolored cards (2 colors)
+	if (colors.length === 2) {
+		// Second color frame with Right Half mask
+		var secondColorFrameName = frameColorMap[colors[1].toUpperCase()] || 'Colorless Frame';
+		var secondColorFrame = findFrameByName(secondColorFrameName);
+		if (secondColorFrame) {
+			// Add Right Half mask to second color frame
+			secondColorFrame.masks.push({
+				src: '/img/frames/maskRightHalf.png',
+				name: 'Right Half'
+			});
+			frames.push(secondColorFrame);
+		}
+
+		// First color is the base frame
+		var firstColorFrameName = frameColorMap[colors[0].toUpperCase()] || 'Colorless Frame';
+		var firstColorFrame = findFrameByName(firstColorFrameName);
+		if (firstColorFrame) {
+			frames.push(firstColorFrame);
+		}
+	} else {
+		// Single color or other card types
+		var baseFrameName = frameColorMap[properties.frame] || 'Colorless Frame';
+		var baseFrame = findFrameByName(baseFrameName);
+		// If frame not found, default to Colorless Frame
+		if (!baseFrame) {
+			baseFrame = findFrameByName('Colorless Frame');
+		}
+		// Add base frame first (bottom layer)
+		if (baseFrame) {
+			frames.push(baseFrame);
+		}
+	}
+
+	// Ensure we always have at least a base frame (Colorless)
+	if (frames.length === 0) {
+		var defaultFrame = findFrameByName('Colorless Frame');
+		if (defaultFrame) frames.push(defaultFrame);
+	}
 
 	card.frames = frames;
 	card.frames.reverse();
