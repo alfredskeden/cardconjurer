@@ -886,7 +886,7 @@ function autoFrame() {
 		autoBorderlessUBFrame(colors, card.text.mana.text, card.text.type.text, card.text.pt.text);
 		frame = 'Borderless';
 	} else if (frame == 'Elemental') {
-		group = 'Showcase-5';
+		group = 'Margin';
 		autoElementalFrame(colors, card.text.mana.text, card.text.type.text, card.text.pt.text);
 	}
 }
@@ -1748,19 +1748,41 @@ async function autoElementalFrame(colors, mana_cost, type_line, power) {
 
 	var properties = cardFrameProperties(colors, mana_cost, type_line, power);
 
-	// Handle multicolored cards (2 colors) - add Extension frames
-	if (colors.length === 2) {
-		// Second color Extension frame with Right Half mask
-		var secondColorProperties = JSON.parse(JSON.stringify(properties));
-		secondColorProperties.frame = colors[1].toUpperCase();
-		var secondColorExtension = makeMarginElementalExtensionFrame([colors[1]], type_line, secondColorProperties, true);
-		frames.push(secondColorExtension);
+	// Helper function to extract color letter from property (e.g., "GL" -> "G", "WL" -> "W", "G" -> "G")
+	function extractColorLetter(propertyValue) {
+		if (!propertyValue) return null;
+		var upper = propertyValue.toUpperCase();
+		// If it's a two-character code like "GL", "WL", "ML", extract first character
+		// Valid color letters: W, U, B, R, G, M
+		if (upper.length > 1 && ['W', 'U', 'B', 'R', 'G', 'M'].includes(upper[0])) {
+			return upper[0];
+		}
+		// If it's just "L", return null (colorless land - will use properties.frame instead)
+		if (upper === 'L') {
+			return null;
+		}
+		// Otherwise return as-is (single letter like "G", "W", "M", "A", "C", etc.)
+		return upper;
+	}
 
-		// First color Extension frame as base
-		var firstColorProperties = JSON.parse(JSON.stringify(properties));
-		firstColorProperties.frame = colors[0].toUpperCase();
-		var firstColorExtension = makeMarginElementalExtensionFrame([colors[0]], type_line, firstColorProperties);
-		frames.push(firstColorExtension);
+	// Extract colors from properties
+	var leftColor = extractColorLetter(properties.pinline);
+	var rightColor = extractColorLetter(properties.pinlineRight);
+	var hasRightColor = rightColor !== null;
+
+	// Handle multicolored cards (has pinlineRight) - add Extension frames
+	if (hasRightColor) {
+		// Right color Extension frame with Right Half mask
+		var rightColorProperties = JSON.parse(JSON.stringify(properties));
+		rightColorProperties.frame = rightColor;
+		var rightColorExtension = makeMarginElementalExtensionFrame([rightColor.toLowerCase()], type_line, rightColorProperties, true);
+		frames.push(rightColorExtension);
+
+		// Left color Extension frame as base
+		var leftColorProperties = JSON.parse(JSON.stringify(properties));
+		leftColorProperties.frame = leftColor || properties.frame || 'C';
+		var leftColorExtension = makeMarginElementalExtensionFrame([leftColor ? leftColor.toLowerCase() : 'c'], type_line, leftColorProperties);
+		frames.push(leftColorExtension);
 	} else {
 		// Single color or other card types - add single Extension frame
 		var extensionFrame = makeMarginElementalExtensionFrame(colors, type_line, properties);
@@ -1771,7 +1793,7 @@ async function autoElementalFrame(colors, mana_cost, type_line, power) {
 	if (properties.pt) {
 		// For multicolored cards, use Multicolored P/T
 		var ptLetter;
-		if (colors.length === 2) {
+		if (hasRightColor) {
 			ptLetter = 'M';
 		} else {
 			ptLetter = properties.pt || 'C';
@@ -1796,20 +1818,19 @@ async function autoElementalFrame(colors, mana_cost, type_line, power) {
 		}
 	}
 
-	// Handle multicolored cards (2 colors)
-	if (colors.length === 2) {
-		// Second color frame with Right Half mask
-		var secondColorLetter = colors[1].toUpperCase();
-		var secondColorFrame = makeElementalFrameByLetter(secondColorLetter, false, true);
-		if (secondColorFrame) {
-			frames.push(secondColorFrame);
+	// Handle multicolored cards (has pinlineRight)
+	if (hasRightColor) {
+		// Right color frame with Right Half mask
+		var rightColorFrame = makeElementalFrameByLetter(rightColor, false, true);
+		if (rightColorFrame) {
+			frames.push(rightColorFrame);
 		}
 
-		// First color is the base frame
-		var firstColorLetter = colors[0].toUpperCase();
-		var firstColorFrame = makeElementalFrameByLetter(firstColorLetter);
-		if (firstColorFrame) {
-			frames.push(firstColorFrame);
+		// Left color is the base frame
+		var leftColorFrameLetter = leftColor || properties.frame || 'C';
+		var leftColorFrame = makeElementalFrameByLetter(leftColorFrameLetter);
+		if (leftColorFrame) {
+			frames.push(leftColorFrame);
 		}
 	} else {
 		// Single color or other card types
